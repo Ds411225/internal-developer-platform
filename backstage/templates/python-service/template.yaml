@@ -1,0 +1,128 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: python-service
+  title: Serviço Python (golden path)
+  description: >-
+    Cria um serviço FastAPI pronto para produção: repositório no GitHub, CI com testes,
+    scan e assinatura de imagem, deploy GitOps pelo Argo CD, banco PostgreSQL opcional
+    via Crossplane e tudo dentro das políticas da plataforma.
+  tags: [python, fastapi, recommended, golden-path]
+spec:
+  owner: group:platform-team
+  type: service
+
+  parameters:
+    - title: Sobre o serviço
+      required: [name, description, owner]
+      properties:
+        name:
+          title: Nome
+          type: string
+          description: Nome curto, minúsculo, com hífens (vira repositório, namespace e imagem)
+          pattern: "^[a-z][a-z0-9-]{2,30}[a-z0-9]$"
+          ui:autofocus: true
+        description:
+          title: Descrição
+          type: string
+          maxLength: 140
+        owner:
+          title: Time dono
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        system:
+          title: Sistema
+          type: string
+          default: payments
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: System
+    - title: Operação
+      required: [tier]
+      properties:
+        tier:
+          title: Criticidade
+          type: string
+          enum: [tier-1, tier-2, tier-3]
+          enumNames: ["Tier 1: crítico (SLO 99,9%)", "Tier 2: importante (SLO 99,5%)", "Tier 3: interno (SLO 99%)"]
+          default: tier-2
+        database:
+          title: Precisa de banco PostgreSQL?
+          type: boolean
+          default: false
+        databaseSize:
+          title: Tamanho do banco
+          type: string
+          enum: [small, medium, large]
+          default: small
+          ui:help: Só usado quando o serviço precisa de banco
+    - title: Repositório
+      required: [repoUrl]
+      properties:
+        repoUrl:
+          title: Local do repositório
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts: [github.com]
+            allowedOwners: [Ds411225]
+
+  steps:
+    - id: fetch
+      name: Gerar o código a partir do golden path
+      action: fetch:template
+      input:
+        url: ./skeleton
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner }}
+          system: ${{ parameters.system }}
+          tier: ${{ parameters.tier }}
+          database: ${{ parameters.database }}
+          databaseSize: ${{ parameters.databaseSize }}
+          repoOwner: ${{ (parameters.repoUrl | parseRepoUrl).owner }}
+          imageRegistry: ghcr.io/ds411225
+
+    - id: publish
+      name: Criar o repositório no GitHub
+      action: publish:github
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        description: ${{ parameters.description }}
+        defaultBranch: main
+        repoVisibility: public
+        protectDefaultBranch: true
+        requireCodeOwnerReviews: true
+
+    - id: register-gitops
+      name: Registrar o serviço no GitOps da plataforma
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=Ds411225&repo=internal-developer-platform
+        branchName: onboard-${{ parameters.name }}
+        title: "onboard: ${{ parameters.name }}"
+        description: Serviço criado pelo template python-service. O Argo CD passa a sincronizar após o merge.
+        targetPath: gitops/services/${{ parameters.name }}
+        sourcePath: ./gitops
+
+    - id: register
+      name: Registrar no catálogo
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+  output:
+    links:
+      - title: Repositório
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: PR de onboarding no GitOps
+        url: ${{ steps['register-gitops'].output.remoteUrl }}
+      - title: Abrir no catálogo
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}

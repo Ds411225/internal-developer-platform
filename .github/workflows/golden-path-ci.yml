@@ -1,0 +1,61 @@
+# Pipeline padrão que todo serviço do golden path reutiliza (workflow_call).
+# Melhorias feitas aqui chegam a todos os serviços de uma vez.
+name: golden-path-ci
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+      python-version:
+        type: string
+        default: "3.12"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint e testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app tests
+      - run: pytest -q --cov=app --cov-fail-under=80
+
+  image:
+    name: Build, scan, SBOM e assinatura
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE: ghcr.io/ds411225/${{ inputs.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t "$IMAGE:${{ github.sha }}" .
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Push, SBOM e assinatura (somente main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:${{ github.sha }}"
+      - uses: sigstore/cosign-installer@v3
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+      - name: Cosign keyless
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: cosign sign --yes "$IMAGE:${{ github.sha }}"

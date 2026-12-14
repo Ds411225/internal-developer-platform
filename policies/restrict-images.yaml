@@ -1,0 +1,40 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-images
+  annotations:
+    policies.kyverno.io/title: Só imagens do registry da plataforma, sem tag latest
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: trusted-registry
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, kyverno, local-path-storage, argocd, crossplane-system]
+      validate:
+        message: "Imagens precisam vir de ghcr.io/ds411225/."
+        pattern:
+          spec:
+            containers:
+              - image: "ghcr.io/ds411225/*"
+    - name: no-latest
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, kyverno, local-path-storage, argocd, crossplane-system]
+      validate:
+        message: "A tag :latest não é permitida; use uma versão imutável."
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"

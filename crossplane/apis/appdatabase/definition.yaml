@@ -1,0 +1,58 @@
+# API de autoatendimento: o time pede "um banco small" e a plataforma decide o resto
+apiVersion: apiextensions.crossplane.io/v1
+kind: CompositeResourceDefinition
+metadata:
+  name: xappdatabases.platform.idp.io
+spec:
+  group: platform.idp.io
+  names:
+    kind: XAppDatabase
+    plural: xappdatabases
+  claimNames:
+    kind: AppDatabase
+    plural: appdatabases
+  connectionSecretKeys: [host, port, username, password, database, uri]
+  defaultCompositionRef:
+    name: appdatabase-azure
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                parameters:
+                  type: object
+                  properties:
+                    size:
+                      type: string
+                      enum: [small, medium, large]
+                      default: small
+                      description: small = 2 vCores, medium = 4 vCores, large = 8 vCores
+                    version:
+                      type: string
+                      enum: ["15", "16"]
+                      default: "16"
+                    tier:
+                      type: string
+                      enum: [tier-1, tier-2, tier-3]
+                      default: tier-2
+                      description: tier-1 = HA entre zonas, backup de 35 dias e geo-redundante; tier-2 = HA na mesma zona e 14 dias; tier-3 = 7 dias
+                  required: [size]
+              required: [parameters]
+            status:
+              type: object
+              properties:
+                serverName:
+                  type: string
+      additionalPrinterColumns:
+        - name: SIZE
+          type: string
+          jsonPath: .spec.parameters.size
+        - name: TIER
+          type: string
+          jsonPath: .spec.parameters.tier

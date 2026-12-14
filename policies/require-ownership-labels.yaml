@@ -1,0 +1,29 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-ownership-labels
+  annotations:
+    policies.kyverno.io/title: Todo workload tem dono e criticidade
+    policies.kyverno.io/description: >-
+      Sem dono não há on-call. Os labels ligam o pod ao time no Backstage e ao SLO do tier.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: owner-and-tier
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, kyverno, local-path-storage, argocd, crossplane-system]
+      validate:
+        message: "Pods precisam dos labels app.kubernetes.io/name, platform.idp/owner e platform.idp/tier (tier-1, tier-2 ou tier-3)."
+        pattern:
+          metadata:
+            labels:
+              app.kubernetes.io/name: "?*"
+              platform.idp/owner: "?*"
+              platform.idp/tier: "tier-1 | tier-2 | tier-3"

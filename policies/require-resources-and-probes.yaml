@@ -1,0 +1,34 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-resources-and-probes
+  annotations:
+    policies.kyverno.io/title: Limites de recursos e probes obrigatórios
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: limits-and-probes
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, kyverno, local-path-storage, argocd, crossplane-system]
+      validate:
+        message: "Containers precisam de requests/limits de CPU e memória, readinessProbe e livenessProbe."
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests:
+                    cpu: "?*"
+                    memory: "?*"
+                  limits:
+                    memory: "?*"
+                readinessProbe:
+                  periodSeconds: ">0"
+                livenessProbe:
+                  periodSeconds: ">0"

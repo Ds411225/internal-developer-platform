@@ -1,0 +1,66 @@
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-team
+  description: Time de plataforma (dono da IDP, dos guardrails e do golden path)
+spec:
+  type: team
+  children: []
+  members: [dionatan]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: payments-team
+  description: Time de produto de pagamentos (consumidor da plataforma)
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: User
+metadata:
+  name: dionatan
+spec:
+  profile:
+    displayName: Dionatan da Silva Mello
+  memberOf: [platform-team]
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: payments
+  description: Domínio de pagamentos
+spec:
+  owner: group:payments-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: idp
+  description: A própria Internal Developer Platform
+spec:
+  owner: group:platform-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: kyverno-guardrails
+  description: Políticas de admissão da plataforma
+spec:
+  type: policy
+  owner: group:platform-team
+  system: idp
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: appdatabase-api
+  description: API de autoatendimento de banco PostgreSQL (Crossplane AppDatabase)
+spec:
+  type: crossplane-xrd
+  lifecycle: production
+  owner: group:platform-team
+  system: idp
+  definition:
+    $text: ../../crossplane/apis/appdatabase/definition.yaml

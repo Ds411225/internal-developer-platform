@@ -1,0 +1,31 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-pod-security
+  annotations:
+    policies.kyverno.io/title: Pods non-root, sem escalonamento e com capabilities removidas
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: hardened-containers
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, kyverno, local-path-storage, argocd, crossplane-system]
+      validate:
+        message: "Containers precisam rodar como non-root, sem privilégio, com allowPrivilegeEscalation=false e drop ALL."
+        pattern:
+          spec:
+            =(securityContext):
+              =(runAsNonRoot): true
+            containers:
+              - securityContext:
+                  allowPrivilegeEscalation: false
+                  =(privileged): false
+                  capabilities:
+                    drop: ["ALL"]

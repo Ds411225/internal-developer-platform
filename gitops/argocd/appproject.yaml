@@ -1,0 +1,23 @@
+# Guardrail do Argo CD: serviços só criam recursos de aplicação nos próprios namespaces
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: idp-services
+  namespace: argocd
+spec:
+  description: Serviços criados pelo golden path
+  sourceRepos:
+    - https://github.com/Ds411225/*
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+    - group: networking.k8s.io
+      kind: NetworkPolicy

@@ -1,0 +1,40 @@
+# A própria plataforma também é GitOps: políticas e APIs do Crossplane vêm deste repositório
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: idp-guardrails
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Ds411225/internal-developer-platform
+    targetRevision: main
+    path: policies
+    directory:
+      exclude: "{tests/*,resources/*}"
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: idp-crossplane-apis
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Ds411225/internal-developer-platform
+    targetRevision: main
+    path: crossplane/apis
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

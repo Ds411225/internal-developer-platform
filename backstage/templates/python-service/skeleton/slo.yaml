@@ -1,0 +1,26 @@
+# SLO do serviço (OpenSLO). O alvo depende da criticidade escolhida no template.
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: ${{ values.name }}-availability
+spec:
+  service: ${{ values.name }}
+  description: Disponibilidade das requisições HTTP
+  budgetingMethod: Occurrences
+  timeWindow:
+    - duration: 28d
+      isRolling: true
+  objectives:
+    - displayName: Requisições sem erro 5xx
+      target: {% if values.tier == "tier-1" %}0.999{% elif values.tier == "tier-2" %}0.995{% else %}0.99{% endif %}
+      ratioMetrics:
+        good:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(http_requests_total{service="${{ values.name }}",code!~"5.."}[5m]))
+        total:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(http_requests_total{service="${{ values.name }}"}[5m]))

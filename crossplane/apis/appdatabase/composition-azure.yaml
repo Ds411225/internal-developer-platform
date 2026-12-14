@@ -1,0 +1,149 @@
+# Implementação em Azure: PostgreSQL Flexible Server com tamanho, HA e backup por tier
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: appdatabase-azure
+  labels:
+    provider: azure
+spec:
+  compositeTypeRef:
+    apiVersion: platform.idp.io/v1alpha1
+    kind: XAppDatabase
+  writeConnectionSecretsToNamespace: crossplane-system
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: server
+            base:
+              apiVersion: dbforpostgresql.azure.upbound.io/v1beta1
+              kind: FlexibleServer
+              spec:
+                forProvider:
+                  location: brazilsouth
+                  resourceGroupNameSelector:
+                    matchLabels:
+                      platform.idp.io/purpose: databases
+                  administratorLogin: platformadmin
+                  autoGeneratePassword: true
+                  administratorPasswordSecretRef:
+                    namespace: crossplane-system
+                    key: password
+                  storageMb: 32768
+                  backupRetentionDays: 7
+                  geoRedundantBackupEnabled: false
+                  publicNetworkAccessEnabled: false
+                  version: "16"
+                  skuName: GP_Standard_D2ds_v5
+                writeConnectionSecretToRef:
+                  namespace: crossplane-system
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.parameters.version
+                toFieldPath: spec.forProvider.version
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.parameters.size
+                toFieldPath: spec.forProvider.skuName
+                transforms:
+                  - type: map
+                    map:
+                      small: GP_Standard_D2ds_v5
+                      medium: GP_Standard_D4ds_v5
+                      large: GP_Standard_D8ds_v5
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.parameters.size
+                toFieldPath: spec.forProvider.storageMb
+                transforms:
+                  - type: map
+                    map:
+                      small: 32768
+                      medium: 131072
+                      large: 524288
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.parameters.tier
+                toFieldPath: spec.forProvider.backupRetentionDays
+                transforms:
+                  - type: map
+                    map:
+                      tier-1: 35
+                      tier-2: 14
+                      tier-3: 7
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.parameters.tier
+                toFieldPath: spec.forProvider.geoRedundantBackupEnabled
+                transforms:
+                  - type: map
+                    map:
+                      tier-1: true
+                      tier-2: false
+                      tier-3: false
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.parameters.tier
+                toFieldPath: spec.forProvider.highAvailability[0].mode
+                transforms:
+                  - type: map
+                    map:
+                      tier-1: ZoneRedundant
+                      tier-2: SameZone
+                      tier-3: SameZone
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.uid
+                toFieldPath: spec.writeConnectionSecretToRef.name
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-postgres"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.uid
+                toFieldPath: spec.forProvider.administratorPasswordSecretRef.name
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-admin"
+              - type: ToCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: status.serverName
+            connectionDetails:
+              - name: host
+                type: FromConnectionSecretKey
+                fromConnectionSecretKey: endpoint
+              - name: username
+                type: FromConnectionSecretKey
+                fromConnectionSecretKey: username
+              - name: password
+                type: FromConnectionSecretKey
+                fromConnectionSecretKey: password
+              - name: port
+                type: FromValue
+                value: "5432"
+          - name: extensions
+            base:
+              apiVersion: dbforpostgresql.azure.upbound.io/v1beta1
+              kind: FlexibleServerConfiguration
+              spec:
+                forProvider:
+                  name: azure.extensions
+                  value: "PG_STAT_STATEMENTS,PGCRYPTO"
+                  serverIdSelector:
+                    matchControllerRef: true
+          - name: database
+            base:
+              apiVersion: dbforpostgresql.azure.upbound.io/v1beta1
+              kind: FlexibleServerDatabase
+              spec:
+                forProvider:
+                  charset: UTF8
+                  collation: en_US.utf8
+                  serverIdSelector:
+                    matchControllerRef: true
+            connectionDetails:
+              - name: database
+                type: FromValue
+                value: app

@@ -1,0 +1,32 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ${{ values.name }}
+  description: ${{ values.description }}
+  annotations:
+    github.com/project-slug: ${{ values.repoOwner }}/${{ values.name }}
+    backstage.io/techdocs-ref: dir:.
+    argocd/app-name: ${{ values.name }}-dev
+    backstage.io/kubernetes-id: ${{ values.name }}
+  labels:
+    platform.idp/tier: ${{ values.tier }}
+  tags: [python, fastapi]
+spec:
+  type: service
+  lifecycle: production
+  owner: ${{ values.owner }}
+  system: ${{ values.system }}
+{%- if values.database %}
+  dependsOn:
+    - resource:${{ values.name }}-db
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: ${{ values.name }}-db
+  description: PostgreSQL de ${{ values.name }} (Crossplane AppDatabase, tamanho ${{ values.databaseSize }})
+spec:
+  type: database
+  owner: ${{ values.owner }}
+  system: ${{ values.system }}
+{%- endif %}

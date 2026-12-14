@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: ${{ values.name }}
+      app.kubernetes.io/part-of: ${{ values.system }}
+      backstage.io/kubernetes-id: ${{ values.name }}
+      platform.idp/owner: ${{ values.owner | replace("group:default/", "") | replace("group:", "") }}
+      platform.idp/tier: ${{ values.tier }}
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - pdb.yaml
+{%- if values.database %}
+  - database.yaml
+{%- endif %}

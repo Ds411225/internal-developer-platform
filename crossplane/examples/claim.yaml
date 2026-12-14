@@ -1,0 +1,9 @@
+apiVersion: platform.idp.io/v1alpha1
+kind: XAppDatabase
+metadata:
+  name: checkout-api-db
+spec:
+  parameters:
+    size: medium
+    version: "16"
+    tier: tier-1

@@ -1,0 +1,7 @@
+{
+  "name": "checkout-api",
+  "owner": "payments-team",
+  "tier": "tier-1",
+  "repoURL": "https://github.com/Ds411225/checkout-api",
+  "namespace": "checkout-api"
+}

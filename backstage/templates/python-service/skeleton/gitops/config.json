@@ -1,0 +1,7 @@
+{
+  "name": "${{ values.name }}",
+  "owner": "${{ values.owner }}",
+  "tier": "${{ values.tier }}",
+  "repoURL": "https://github.com/${{ values.repoOwner }}/${{ values.name }}",
+  "namespace": "${{ values.name }}"
+}

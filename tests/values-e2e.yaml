@@ -1,0 +1,9 @@
+name: checkout-api
+description: API de checkout do domínio de pagamentos
+owner: group:default/payments-team
+system: payments
+tier: tier-1
+database: false
+databaseSize: small
+repoOwner: Ds411225
+imageRegistry: ghcr.io/ds411225

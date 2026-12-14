@@ -1,0 +1,41 @@
+# Cada pasta gitops/services/<nome>/config.json (criada pelo PR do template) vira uma
+# Application do Argo CD. Onboarding de serviço = merge de um PR, sem ticket.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: idp-services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/Ds411225/internal-developer-platform
+        revision: main
+        files:
+          - path: gitops/services/*/config.json
+  template:
+    metadata:
+      name: "{{ .name }}-dev"
+      labels:
+        platform.idp/owner: "{{ .owner }}"
+        platform.idp/tier: "{{ .tier }}"
+    spec:
+      project: idp-services
+      source:
+        repoURL: "{{ .repoURL }}"
+        targetRevision: main
+        path: deploy/overlays/dev
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ .namespace }}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        managedNamespaceMetadata:
+          labels:
+            platform.idp/managed: "true"
+            platform.idp/owner: "{{ .owner }}"

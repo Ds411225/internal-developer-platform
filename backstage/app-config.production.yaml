@@ -1,0 +1,27 @@
+# Trecho de configuração do Backstage para esta plataforma
+catalog:
+  locations:
+    - type: url
+      target: https://github.com/Ds411225/internal-developer-platform/blob/main/backstage/catalog/locations.yaml
+      rules:
+        - allow: [Group, User, System, Resource, API, Template, Location]
+integrations:
+  github:
+    - host: github.com
+      apps:
+        - $include: github-app-credentials.yaml   # GitHub App: sem token pessoal
+argocd:
+  appLocatorMethods:
+    - type: config
+      instances:
+        - name: idp
+          url: https://argocd.platform.example.com
+kubernetes:
+  serviceLocatorMethod:
+    type: multiTenant
+  clusterLocatorMethods:
+    - type: config
+      clusters:
+        - name: platform-dev
+          url: https://kubernetes.default.svc
+          authProvider: serviceAccount

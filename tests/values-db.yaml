@@ -1,0 +1,9 @@
+name: ledger-api
+description: Livro-razão com banco PostgreSQL
+owner: group:default/payments-team
+system: payments
+tier: tier-2
+database: true
+databaseSize: medium
+repoOwner: Ds411225
+imageRegistry: ghcr.io/ds411225

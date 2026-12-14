@@ -1,0 +1,13 @@
+# Banco via autoatendimento: a plataforma (Crossplane) cria o PostgreSQL e
+# publica a conexão no Secret ${{ values.name }}-db-conn.
+apiVersion: platform.idp.io/v1alpha1
+kind: AppDatabase
+metadata:
+  name: ${{ values.name }}-db
+spec:
+  parameters:
+    size: ${{ values.databaseSize }}
+    version: "16"
+    tier: ${{ values.tier }}
+  writeConnectionSecretToRef:
+    name: ${{ values.name }}-db-conn

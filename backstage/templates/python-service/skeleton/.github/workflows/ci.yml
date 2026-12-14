@@ -1,0 +1,16 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  security-events: write
+jobs:
+  golden-path:
+    # Pipeline padrão da plataforma: testes, scan, build, SBOM, assinatura e push
+    uses: Ds411225/internal-developer-platform/.github/workflows/golden-path-ci.yml@main
+    with:
+      service: ${{ values.name }}

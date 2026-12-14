@@ -1,0 +1,163 @@
+name: platform-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Testes da plataforma + golden path gerado
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest jinja2 pyyaml
+      - name: Testes da plataforma (template, GitOps, Crossplane)
+        run: pytest -q
+      - name: Gerar um serviço pelo template
+        run: python scripts/render_template.py --values tests/values-e2e.yaml --out /tmp/checkout-api
+      - name: Testes do serviço gerado (o golden path nasce verde)
+        working-directory: /tmp/checkout-api
+        run: |
+          pip install -r requirements-dev.txt
+          ruff check app tests
+          pytest -q --cov=app --cov-fail-under=80
+
+  manifests:
+    name: kubeconform (GitOps + serviços gerados)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jinja2 pyyaml
+      - name: Instalar kubeconform
+        run: curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+      - name: Renderizar e validar os dois sabores do golden path
+        run: |
+          for v in values-e2e values-db; do
+            python scripts/render_template.py --values tests/$v.yaml --out /tmp/$v
+            for o in dev prod; do
+              kubectl kustomize /tmp/$v/deploy/overlays/$o > /tmp/$v-$o.yaml
+              ./kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.31.0 /tmp/$v-$o.yaml
+            done
+          done
+      - name: Validar manifests do Argo CD e Kyverno (com schemas de CRDs)
+        run: |
+          ./kubeconform -summary -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            gitops/argocd policies/*.yaml
+
+  policies:
+    name: Kyverno CLI (testes das políticas)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/kyverno/kyverno-cli:v1.15.0 test policies/tests
+
+  crossplane:
+    name: crossplane render (AppDatabase)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Crossplane CLI
+        run: |
+          curl -sL https://raw.githubusercontent.com/crossplane/crossplane/main/install.sh | XP_VERSION=v1.20.0 sh
+          sudo mv crossplane /usr/local/bin/
+          crossplane version --client
+      - name: Renderizar a composição (executa a function de verdade via Docker)
+        run: |
+          crossplane render crossplane/examples/claim.yaml \
+            crossplane/apis/appdatabase/composition-azure.yaml \
+            crossplane/functions/functions.yaml > /tmp/rendered.yaml
+          cat /tmp/rendered.yaml
+      - name: Conferir o que um banco tier-1 medium vira no Azure
+        run: |
+          python3 - <<'PY'
+          import yaml
+          docs = [d for d in yaml.safe_load_all(open("/tmp/rendered.yaml")) if d]
+          server = next(d for d in docs if d.get("kind") == "FlexibleServer")
+          fp = server["spec"]["forProvider"]
+          assert fp["skuName"] == "GP_Standard_D4ds_v5", fp["skuName"]
+          assert fp["storageMb"] == 131072, fp["storageMb"]
+          assert fp["backupRetentionDays"] == 35, fp["backupRetentionDays"]
+          assert fp["geoRedundantBackupEnabled"] is True
+          assert fp["highAvailability"][0]["mode"] == "ZoneRedundant"
+          kinds = sorted(d["kind"] for d in docs)
+          print("recursos gerados:", kinds)
+          assert {"FlexibleServer", "FlexibleServerDatabase", "FlexibleServerConfiguration"} <= set(kinds)
+          PY
+
+  e2e:
+    name: E2E em cluster kind (golden path + guardrails ao vivo)
+    runs-on: ubuntu-latest
+    needs: [unit, policies]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jinja2 pyyaml
+      - name: Gerar o serviço checkout-api pelo template
+        run: python scripts/render_template.py --values tests/values-e2e.yaml --out /tmp/checkout-api
+      - name: Build da imagem do serviço
+        run: docker build -t ghcr.io/ds411225/checkout-api:dev /tmp/checkout-api
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: idp
+      - name: Carregar a imagem no cluster
+        run: kind load docker-image ghcr.io/ds411225/checkout-api:dev --name idp
+      - name: Instalar Kyverno
+        run: |
+          helm repo add kyverno https://kyverno.github.io/kyverno/
+          helm install kyverno kyverno/kyverno -n kyverno --create-namespace --version 3.5.0 --wait --timeout 5m
+      - name: Aplicar os guardrails da plataforma
+        run: |
+          kubectl apply -f policies/require-ownership-labels.yaml -f policies/require-resources-and-probes.yaml \
+            -f policies/restrict-images.yaml -f policies/require-pod-security.yaml -f policies/generate-namespace-defaults.yaml
+          kubectl wait --for=condition=Ready clusterpolicy --all --timeout=120s
+      - name: Onboarding do serviço (namespace gerenciado + deploy)
+        run: |
+          kubectl create namespace checkout-api
+          kubectl label namespace checkout-api platform.idp/managed=true
+          kubectl apply -k /tmp/checkout-api/deploy/overlays/dev
+          kubectl -n checkout-api rollout status deploy/checkout-api --timeout=180s
+      - name: O serviço responde
+        run: |
+          kubectl -n checkout-api port-forward svc/checkout-api 8080:80 &
+          for i in $(seq 1 20); do curl -fsS localhost:8080/ && break; sleep 2; done
+          curl -fsS localhost:8080/ | grep '"service":"checkout-api"'
+      - name: A plataforma gerou quota e default-deny no namespace
+        run: |
+          for i in $(seq 1 30); do
+            kubectl -n checkout-api get resourcequota default-quota && kubectl -n checkout-api get networkpolicy default-deny-ingress && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Guardrails barram workloads fora do padrão
+        run: |
+          set +e
+          out=$(sed "s/namespace: checkout$/namespace: checkout-api/" policies/resources/bad-pod.yaml | kubectl apply -f - 2>&1); rc=$?
+          echo "$out"
+          [ $rc -ne 0 ] || { echo "::error::pod inseguro foi aceito"; exit 1; }
+          echo "$out" | grep -q "require-ownership-labels" || exit 1
+          echo "$out" | grep -q "restrict-images" || exit 1
+          kubectl -n checkout-api create deployment rogue --image=nginx:latest --dry-run=server 2>&1 | tee /tmp/rogue.txt
+          grep -q "blocked due to the following policies" /tmp/rogue.txt || { echo "::error::deployment fora do padrão foi aceito"; exit 1; }
+          echo "guardrails OK: workloads fora do padrão foram recusados na admissão"
+      - name: Diagnóstico em caso de falha
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl -n checkout-api describe deploy/checkout-api || true
+          kubectl get clusterpolicy || true
+          kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=50 || true
