@@ -123,8 +123,14 @@ jobs:
           helm install kyverno kyverno/kyverno -n kyverno --create-namespace --version 3.5.0 --wait --timeout 5m
       - name: Aplicar os guardrails da plataforma
         run: |
-          kubectl apply -f policies/require-ownership-labels.yaml -f policies/require-resources-and-probes.yaml \
-            -f policies/restrict-images.yaml -f policies/require-pod-security.yaml -f policies/generate-namespace-defaults.yaml
+          kubectl -n kyverno wait --for=condition=Available deploy --all --timeout=180s
+          # o webhook pode levar alguns segundos a mais que o pod para atender: tenta de novo
+          for i in $(seq 1 20); do
+            kubectl apply -f policies/require-ownership-labels.yaml -f policies/require-resources-and-probes.yaml \
+              -f policies/restrict-images.yaml -f policies/require-pod-security.yaml \
+              -f policies/generate-namespace-defaults.yaml && break
+            echo "webhook do Kyverno ainda subindo ($i/20)"; sleep 6
+          done
           kubectl wait --for=condition=Ready clusterpolicy --all --timeout=120s
       - name: Onboarding do serviço (namespace gerenciado + deploy)
         run: |
