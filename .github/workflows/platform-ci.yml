@@ -71,9 +71,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Instalar Crossplane CLI
         run: |
-          curl -sL https://raw.githubusercontent.com/crossplane/crossplane/main/install.sh | XP_VERSION=v1.20.0 sh
-          sudo mv crossplane /usr/local/bin/
-          crossplane version --client
+          curl -fsSLo crossplane https://releases.crossplane.io/stable/v1.20.0/bin/linux_amd64/crank
+          chmod +x crossplane
+          sudo mv crossplane /usr/local/bin/crossplane
+          crossplane --help | head -5
       - name: Renderizar a composição (executa a function de verdade via Docker)
         run: |
           crossplane render crossplane/examples/claim.yaml \
