@@ -114,6 +114,10 @@ docker run --rm -v "$PWD:/work" -w /work ghcr.io/kyverno/kyverno-cli:v1.15.0 tes
 - [ ] Composition local com CloudNativePG para ambientes efêmeros por PR
 - [ ] Migrar as políticas para `ValidatingPolicy` (CEL, Kyverno 1.20+)
 - [ ] Templates para Go e Java
+- [ ] Dia 2 do golden path: base dos manifests como componente versionado (Kustomize remoto / Helm library) com Renovate abrindo PR nos serviços existentes
+- [ ] Teste de upgrade no CI: atualizar um serviço gerado pela versão anterior do template e validar o deploy
+- [ ] Rollout das políticas em `Audit` num cluster de homologação (Policy Reports) antes do `Enforce`
+- [ ] Exceções como `PolicyException` versionadas, com dono e data de expiração
 
 ## 👤 Autor
 
